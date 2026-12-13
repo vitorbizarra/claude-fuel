@@ -1,0 +1,31 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <UseWPF>true</UseWPF>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+    <ApplicationIcon>Assets\ClaudeFuel.ico</ApplicationIcon>
+    <RootNamespace>ClaudeFuel</RootNamespace>
+    <AssemblyName>ClaudeFuel</AssemblyName>
+    <!-- Fonte da versão: o workflow de release lê este valor e cria a tag v<versão>. -->
+    <Version>0.1.0</Version>
+    <Product>ClaudeFuel</Product>
+    <!-- Main próprio (Program.cs): o Velopack precisa rodar antes do WPF. -->
+    <StartupObject>ClaudeFuel.Program</StartupObject>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ApplicationDefinition Remove="App.xaml" />
+    <Page Include="App.xaml" />
+    <Resource Include="Assets\ClaudeFuel.ico" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- Manter igual à versão do vpk em .github/workflows/release.yml. -->
+    <PackageReference Include="Velopack" Version="1.2.161" />
+  </ItemGroup>
+
+</Project>
