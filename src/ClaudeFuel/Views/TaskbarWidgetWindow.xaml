@@ -1,0 +1,110 @@
+<Window x:Class="ClaudeFuel.Views.TaskbarWidgetWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:l="clr-namespace:ClaudeFuel.Localization"
+        Title="ClaudeFuel"
+        WindowStyle="None" AllowsTransparency="True" Background="Transparent"
+        ShowInTaskbar="False" ShowActivated="False" ResizeMode="NoResize" Focusable="False"
+        Width="200" Height="40" Left="-32000" Top="-32000"
+        FontFamily="Segoe UI" FontSize="12">
+  <Window.Resources>
+    <!-- Trocados em ApplyTheme() conforme a barra clara/escura. -->
+    <SolidColorBrush x:Key="Fg" Color="White"/>
+    <SolidColorBrush x:Key="HoverBrush" Color="#1AFFFFFF"/>
+    <SolidColorBrush x:Key="PressedBrush" Color="#33FFFFFF"/>
+    <SolidColorBrush x:Key="Track" Color="#40FFFFFF"/>
+    <SolidColorBrush x:Key="Accent" Color="#FFE58B6D"/>
+    <SolidColorBrush x:Key="Warning" Color="#FFF7A13B"/>
+    <SolidColorBrush x:Key="Critical" Color="#FFFF6B6B"/>
+  </Window.Resources>
+
+  <Border x:Name="Root" CornerRadius="4" Margin="0,4" Padding="8,0" Cursor="Hand"
+          MouseLeftButtonUp="Root_MouseLeftButtonUp">
+    <Border.Style>
+      <Style TargetType="Border">
+        <!-- Quase transparente (e não transparente) para receber cliques em toda a área. -->
+        <Setter Property="Background" Value="#01000000"/>
+        <Style.Triggers>
+          <Trigger Property="IsMouseOver" Value="True">
+            <Setter Property="Background" Value="{DynamicResource HoverBrush}"/>
+          </Trigger>
+        </Style.Triggers>
+      </Style>
+    </Border.Style>
+    <Border.ContextMenu>
+      <ContextMenu Opened="ContextMenu_Opened">
+        <MenuItem Header="{Binding AppInfo.VersionText}" IsEnabled="False"/>
+        <MenuItem Header="{Binding AppInfo.UpdateText}" Command="{Binding AppInfo.ApplyUpdateCommand}"
+                  Visibility="{Binding AppInfo.HasUpdate, Converter={StaticResource BoolToVis}}"/>
+        <MenuItem Header="{l:Tr MenuRefresh}" Command="{Binding RefreshCommand}"/>
+        <MenuItem Header="{l:Tr MenuCheckUpdates}" Click="CheckUpdates_Click"/>
+        <Separator/>
+        <MenuItem Header="{l:Tr MenuSettings}" Click="Settings_Click"/>
+        <MenuItem Header="{l:Tr StartWithWindows}" IsCheckable="True" IsChecked="{Binding AppInfo.StartWithWindows}"/>
+        <Separator/>
+        <MenuItem Header="{l:Tr MenuExit}" Click="Exit_Click"/>
+      </ContextMenu>
+    </Border.ContextMenu>
+
+    <Grid>
+      <StackPanel x:Name="ContentPanel" Orientation="Horizontal" VerticalAlignment="Center"
+                  TextElement.Foreground="{DynamicResource Fg}">
+
+        <!-- Sem limites para mostrar (carregando, sem login ou tudo desligado): só o ícone. -->
+        <Grid Visibility="{Binding WidgetIsIdle, Converter={StaticResource BoolToVis}}">
+          <Image Source="/Assets/ClaudeFuel.ico" Width="18" Height="18" VerticalAlignment="Center"
+                 RenderOptions.BitmapScalingMode="HighQuality"/>
+          <Ellipse Width="7" Height="7" Fill="{DynamicResource Warning}" HorizontalAlignment="Right"
+                   VerticalAlignment="Bottom" Margin="0,0,-3,-2"
+                   Visibility="{Binding WidgetShowsAlert, Converter={StaticResource BoolToVis}}"/>
+        </Grid>
+
+        <!-- Um bloco por limite escolhido: medidor vertical, porcentagem e legenda (5h · 2h13). -->
+        <ItemsControl ItemsSource="{Binding Limits}" Focusable="False" Margin="0,0,-12,0"
+                      Visibility="{Binding WidgetHasLimits, Converter={StaticResource BoolToVis}}">
+          <ItemsControl.ItemsPanel>
+            <ItemsPanelTemplate>
+              <StackPanel Orientation="Horizontal"/>
+            </ItemsPanelTemplate>
+          </ItemsControl.ItemsPanel>
+          <ItemsControl.ItemTemplate>
+            <DataTemplate>
+              <StackPanel Orientation="Horizontal" Margin="0,0,12,0" Background="Transparent"
+                          ToolTip="{Binding Name}"
+                          Visibility="{Binding ShowOnTaskbar, Converter={StaticResource BoolToVis}}">
+                <!-- Medidor: barra horizontal girada, enche de baixo para cima como um marcador de combustível. -->
+                <ProgressBar Style="{StaticResource UsageBar}" Width="22" Height="4" Margin="0,0,6,0"
+                             Value="{Binding DisplayValue, Mode=OneWay}" VerticalAlignment="Center"
+                             Visibility="{Binding DataContext.Settings.ShowGauge, RelativeSource={RelativeSource AncestorType=Window}, Converter={StaticResource BoolToVis}}">
+                  <ProgressBar.LayoutTransform>
+                    <RotateTransform Angle="-90"/>
+                  </ProgressBar.LayoutTransform>
+                </ProgressBar>
+                <StackPanel VerticalAlignment="Center">
+                  <TextBlock Text="{Binding DisplayText}" FontSize="12" FontWeight="SemiBold">
+                    <TextBlock.Style>
+                      <Style TargetType="TextBlock">
+                        <Style.Triggers>
+                          <DataTrigger Binding="{Binding Level}" Value="Critical">
+                            <Setter Property="Foreground" Value="{DynamicResource Critical}"/>
+                          </DataTrigger>
+                        </Style.Triggers>
+                      </Style>
+                    </TextBlock.Style>
+                  </TextBlock>
+                  <TextBlock Text="{Binding Caption}" FontSize="10.5" Opacity="0.7" Margin="0,-2,0,0"
+                             Visibility="{Binding HasCaption, Converter={StaticResource BoolToVis}}"/>
+                </StackPanel>
+              </StackPanel>
+            </DataTemplate>
+          </ItemsControl.ItemTemplate>
+        </ItemsControl>
+      </StackPanel>
+
+      <!-- Aviso de atualização pronta para instalar. -->
+      <Ellipse Width="7" Height="7" Fill="{DynamicResource Accent}" HorizontalAlignment="Right" VerticalAlignment="Top"
+               Margin="0,2,-6,0" ToolTip="{l:Tr UpdateDot}"
+               Visibility="{Binding AppInfo.HasUpdate, Converter={StaticResource BoolToVis}}"/>
+    </Grid>
+  </Border>
+</Window>
