@@ -1,0 +1,50 @@
+# Compila o app em cada branch do gitflow e em pull requests, para quebrar cedo
+# (antes de chegar na main, onde o push dispara a release).
+name: Build
+
+on:
+  push:
+    branches: [develop, "feature/**", "bugfix/**", "release/**", "hotfix/**"]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: build-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+
+      - name: Compilar
+        run: dotnet build src/ClaudeFuel/ClaudeFuel.csproj -c Release
+
+      # Em release/* e hotfix/*, a versão do .csproj precisa ser nova: senão o merge
+      # na main não gera release nenhuma (a release v<versão> já existiria).
+      - name: Conferir a versão
+        if: startsWith(github.ref, 'refs/heads/release/') || startsWith(github.ref, 'refs/heads/hotfix/')
+        shell: pwsh
+        run: |
+          $v = ([xml](Get-Content src/ClaudeFuel/ClaudeFuel.csproj)).Project.PropertyGroup.Version | Where-Object { $_ } | Select-Object -First 1
+          git rev-parse -q --verify "refs/tags/v$v" *> $null
+          if ($LASTEXITCODE -eq 0) {
+            Write-Host "::error::A tag v$v já existe. Suba o <Version> em src/ClaudeFuel/ClaudeFuel.csproj."
+            exit 1
+          }
+          $branch = "${{ github.ref_name }}" -replace '^(release|hotfix)/', ''
+          if ($branch -ne $v) {
+            Write-Host "::warning::A branch é $branch, mas o .csproj diz $v."
+          }
+          Write-Host "Versão $v ok."
+          exit 0
