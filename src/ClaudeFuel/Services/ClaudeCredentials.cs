@@ -8,7 +8,7 @@ namespace ClaudeFuel.Services;
 /// %CLAUDE_CONFIG_DIR%, se definido). O ClaudeFuel só lê: quem renova o token é o
 /// próprio Claude Code, e o arquivo é relido a cada consulta.
 /// </summary>
-public sealed record ClaudeCredentials(string AccessToken, DateTimeOffset? ExpiresAt, string? SubscriptionType)
+public sealed record ClaudeCredentials(string AccessToken, DateTimeOffset? ExpiresAt, string? SubscriptionType, string? OrganizationId = null)
 {
     public const string FileName = ".credentials.json";
 
@@ -55,7 +55,9 @@ public sealed record ClaudeCredentials(string AccessToken, DateTimeOffset? Expir
                 : null;
             var plan = oauth.TryGetProperty("subscriptionType", out var s) && s.ValueKind == JsonValueKind.String ? s.GetString() : null;
 
-            return new ClaudeCredentials(token, expires, plan);
+            var org = oauth.TryGetProperty("organizationUuid", out var o) && o.ValueKind == JsonValueKind.String ? o.GetString() : null;
+
+            return new ClaudeCredentials(token, expires, plan, org);
         }
         catch (Exception ex)
         {
