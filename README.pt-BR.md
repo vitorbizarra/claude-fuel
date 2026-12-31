@@ -71,8 +71,8 @@
 
 ## Instalar
 
-1. Instale o [Claude Code](https://claude.com/claude-code) e entre com sua conta do
-   Claude (`claude` no terminal). O ClaudeFuel usa esse login para ler o seu uso.
+1. Tenha o [Claude Code](https://claude.com/claude-code) (`claude` no terminal) ou o Claude
+   Desktop com a sua conta do Claude. O Claude Code fornece os números mais completos.
 2. Baixe o [`ClaudeFuel-win-Setup.exe`](https://github.com/vitorbizarra/claude-fuel/releases/latest/download/ClaudeFuel-win-Setup.exe) e execute.
 3. O Windows SmartScreen pode avisar *"O Windows protegeu o computador"*, porque o
    instalador não é assinado. Clique em **Mais informações → Executar assim mesmo**.
@@ -90,13 +90,18 @@ O ClaudeFuel lê o login do Claude Code em `%USERPROFILE%\.claude\.credentials.j
 o mesmo endpoint que o comando `/usage` do Claude Code usa. O token só é enviado para a
 Anthropic e nunca é gravado em outro lugar nem no log.
 
-O ClaudeFuel **não renova** o login: quem faz isso é o Claude Code. Se o token expirar,
-o painel avisa; basta abrir o Claude Code e o ClaudeFuel atualiza sozinho assim que o
-arquivo de credenciais muda.
+O ClaudeFuel **não renova** o login: quem faz isso é o Claude Code. Sem um login válido, o
+ClaudeFuel mostra a última leitura que o Claude Desktop gravou em
+`%APPDATA%\Claude\plan-usage-history.json`, sem mexer no login do Desktop. Nesse modo:
+
+- O Claude Desktop precisa estar aberto; ele grava uma leitura a cada 15 minutos, mais ou
+  menos, e leituras com mais de 30 minutos são ignoradas.
+- Só aparecem os limites de 5 horas e semanal, sem limites por modelo nem uso extra.
+- O horário de reinício só aparece se o login do Claude Code já o informou desde que o ClaudeFuel abriu.
 
 ### Problemas comuns
 
-- **"Login do Claude Code não encontrado":** rode `claude` e faça login com a conta do Claude
+- **"Nenhum uso encontrado":** abra o Claude Desktop e espere um pouco, ou rode `claude` e faça login com a conta do Claude
   (login por chave de API não tem limites de 5 horas/semanal).
 - **O widget não aparece direito na barra:** ligue **Desenhar por cima da barra** nas configurações.
 - **Log:** `%LOCALAPPDATA%\ClaudeFuel\claudefuel.log`
@@ -104,6 +109,7 @@ arquivo de credenciais muda.
 ## Limitações conhecidas
 
 - O endpoint de uso **não é uma API pública documentada** e pode mudar sem aviso.
+  O mesmo vale para o arquivo do Claude Desktop.
 - O encaixe na barra **não é uma API oficial** e pode quebrar com atualizações do Windows.
 - Barra de tarefas vertical (Windows 10) ainda não é suportada: o widget fica oculto.
 - No Windows 11, a posição à esquerda pode cobrir o botão de Widgets do Windows.
@@ -124,6 +130,7 @@ dotnet run --project src/ClaudeFuel -- --demo    # números fictícios, sem rede
 |---|---|---|
 | Encaixe na barra | `Taskbar/TaskbarHost.cs` | Win32 `SetParent` em `Shell_TrayWnd` |
 | Uso | `Services/UsageService.cs` | `GET /api/oauth/usage` com o login do Claude Code |
+| Reserva do Claude Desktop | `Services/DesktopUsage.cs` | `Claude/plan-usage-history.json` (só leitura) |
 | Credenciais | `Services/ClaudeCredentials.cs` | `.claude/.credentials.json` (só leitura) |
 | Interface | `Views/` | WPF |
 

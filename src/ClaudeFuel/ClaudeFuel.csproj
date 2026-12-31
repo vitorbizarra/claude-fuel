@@ -11,7 +11,7 @@
     <RootNamespace>ClaudeFuel</RootNamespace>
     <AssemblyName>ClaudeFuel</AssemblyName>
     <!-- Fonte da versão: o workflow de release lê este valor e cria a tag v<versão>. -->
-    <Version>0.1.0</Version>
+    <Version>0.2.0</Version>
     <Product>ClaudeFuel</Product>
     <!-- Main próprio (Program.cs): o Velopack precisa rodar antes do WPF. -->
     <StartupObject>ClaudeFuel.Program</StartupObject>
