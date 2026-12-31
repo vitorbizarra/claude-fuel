@@ -71,8 +71,8 @@
 
 ## Install
 
-1. Install [Claude Code](https://claude.com/claude-code) and sign in with your Claude
-   account (`claude` in a terminal). ClaudeFuel uses that login to read your usage.
+1. Have [Claude Code](https://claude.com/claude-code) (`claude` in a terminal) or Claude
+   Desktop signed in with your Claude account. Claude Code gives the most complete numbers.
 2. Download [`ClaudeFuel-win-Setup.exe`](https://github.com/vitorbizarra/claude-fuel/releases/latest/download/ClaudeFuel-win-Setup.exe) and run it.
 3. Windows SmartScreen may say *"Windows protected your PC"*, because the installer
    isn't signed. Click **More info → Run anyway**.
@@ -90,13 +90,18 @@ ClaudeFuel reads the Claude Code login from `%USERPROFILE%\.claude\.credentials.
 same endpoint Claude Code's `/usage` command uses. The token is only sent to Anthropic
 and is never stored elsewhere or logged.
 
-ClaudeFuel **doesn't renew** the login; Claude Code does. If the token expires, the panel
-says so; open Claude Code and ClaudeFuel refreshes on its own as soon as the credentials
-file changes.
+ClaudeFuel **doesn't renew** the login; Claude Code does. Without a valid login, ClaudeFuel
+shows the last reading Claude Desktop saved in `%APPDATA%\Claude\plan-usage-history.json`,
+without touching Desktop's login. In that mode:
+
+- Claude Desktop has to be open; it saves a reading about every 15 minutes, and readings
+  older than 30 minutes are ignored.
+- Only the 5-hour and weekly limits show up, without per-model limits or extra usage.
+- The reset time only shows if Claude Code's login already reported it since ClaudeFuel opened.
 
 ### Troubleshooting
 
-- **"Claude Code login not found":** run `claude` and sign in with your Claude account
+- **"No usage found":** open Claude Desktop and wait a moment, or run `claude` and sign in with your Claude account
   (API-key logins don't have 5-hour/weekly limits).
 - **The widget doesn't show up correctly in the taskbar:** turn on **Draw on top of the taskbar** in settings.
 - **Log:** `%LOCALAPPDATA%\ClaudeFuel\claudefuel.log`
@@ -104,6 +109,7 @@ file changes.
 ## Known limitations
 
 - The usage endpoint **isn't a documented public API** and may change without notice.
+  The same goes for the Claude Desktop file.
 - Docking into the taskbar **isn't an official API** and may break with Windows updates.
 - Vertical taskbars (Windows 10) aren't supported yet: the widget stays hidden.
 - On Windows 11, the left position may cover the Windows Widgets button.
@@ -124,6 +130,7 @@ dotnet run --project src/ClaudeFuel -- --demo    # fake numbers, no network (run
 |---|---|---|
 | Taskbar docking | `Taskbar/TaskbarHost.cs` | Win32 `SetParent` into `Shell_TrayWnd` |
 | Usage | `Services/UsageService.cs` | `GET /api/oauth/usage` with the Claude Code login |
+| Claude Desktop fallback | `Services/DesktopUsage.cs` | `Claude/plan-usage-history.json` (read-only) |
 | Credentials | `Services/ClaudeCredentials.cs` | `.claude/.credentials.json` (read-only) |
 | UI | `Views/` | WPF |
 
