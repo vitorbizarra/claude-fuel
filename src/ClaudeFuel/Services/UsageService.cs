@@ -12,6 +12,7 @@ namespace ClaudeFuel.Services;
 /// <summary>
 /// Consulta os limites de uso da conta do Claude (janela de 5 horas e semanal) com o
 /// login do Claude Code. É o mesmo endpoint que o comando /usage do Claude Code usa.
+/// Sem login válido, mostra a última leitura gravada pelo Claude Desktop, se for recente.
 ///
 /// Atualiza ao abrir, no intervalo escolhido nas configurações, logo depois de uma
 /// janela reiniciar e quando o Claude Code renova o login (o arquivo de credenciais muda).
@@ -27,7 +28,12 @@ public sealed class UsageService : IDisposable
     readonly DispatcherTimer _poll;
     readonly DispatcherTimer _clock;
     readonly DispatcherTimer _debounce;
-    FileSystemWatcher? _watcher;
+    readonly List<FileSystemWatcher> _watchers = [];
+    /// <summary>Horários de reinício da última resposta da API: o Claude Desktop não os informa.</summary>
+    readonly Dictionary<LimitKind, DateTimeOffset> _knownResets = [];
+    string? _knownResetsOrg;
+    /// <summary>A última consulta não tinha login válido do Claude Code.</summary>
+    bool _withoutLogin;
     DateTimeOffset _retryAfter = DateTimeOffset.MinValue;
     bool _resetRefreshPending;
 
@@ -61,7 +67,10 @@ public sealed class UsageService : IDisposable
 
     public async Task StartAsync()
     {
-        WatchCredentials();
+        Watch(ClaudeCredentials.Directory, ClaudeCredentials.FileName, () => true);
+        // Com o login do Claude Code valendo, a API é melhor: não consulta de novo por causa do Desktop.
+        foreach (var dir in DesktopUsage.Directories())
+            Watch(dir, DesktopUsage.FileName, () => _withoutLogin);
         _poll.Start();
         _clock.Start();
         await RefreshAsync(manual: false);
@@ -85,29 +94,31 @@ public sealed class UsageService : IDisposable
         }
     }
 
-    void WatchCredentials()
+    /// <summary>Atualiza quando o arquivo muda, se a condição valer (avaliada na thread da interface).</summary>
+    void Watch(string dir, string fileName, Func<bool> when)
     {
         try
         {
-            var dir = ClaudeCredentials.Directory;
             if (!Directory.Exists(dir)) return;
-            _watcher = new FileSystemWatcher(dir, ClaudeCredentials.FileName)
+            var watcher = new FileSystemWatcher(dir, fileName)
             {
                 NotifyFilter = NotifyFilters.LastWrite | NotifyFilters.FileName | NotifyFilters.CreationTime,
             };
             FileSystemEventHandler changed = (_, _) => _debounce.Dispatcher.InvokeAsync(() =>
             {
+                if (!when()) return;
                 _debounce.Stop();
                 _debounce.Start();
             });
-            _watcher.Changed += changed;
-            _watcher.Created += changed;
-            _watcher.Renamed += (s, e) => changed(s, e);
-            _watcher.EnableRaisingEvents = true;
+            _watchers.Add(watcher);
+            watcher.Changed += changed;
+            watcher.Created += changed;
+            watcher.Renamed += (s, e) => changed(s, e);
+            watcher.EnableRaisingEvents = true;
         }
         catch (Exception ex)
         {
-            Log.Error(ex, "observar credenciais");
+            Log.Error(ex, $"observar {fileName}");
         }
     }
 
@@ -127,13 +138,13 @@ public sealed class UsageService : IDisposable
         if (creds is null)
         {
             _state.Plan = "";
-            _state.SetStatus("StatusNoCredentials");
+            UseDesktop("StatusNoCredentials");
             return;
         }
         _state.Plan = creds.PlanName;
         if (creds.IsExpired)
         {
-            _state.SetStatus("StatusExpired");
+            UseDesktop("StatusExpired");
             return;
         }
 
@@ -148,7 +159,7 @@ public sealed class UsageService : IDisposable
             switch (response.StatusCode)
             {
                 case HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden:
-                    _state.SetStatus("StatusExpired");
+                    UseDesktop("StatusExpired");
                     return;
                 case HttpStatusCode.TooManyRequests:
                     var wait = response.Headers.RetryAfter?.Delta ?? TimeSpan.FromMinutes(5);
@@ -165,7 +176,10 @@ public sealed class UsageService : IDisposable
             }
 
             var json = await response.Content.ReadAsStringAsync();
-            _state.ApplyUsage(Parse(json));
+            var snapshot = Parse(json);
+            _state.ApplyUsage(snapshot);
+            _withoutLogin = false;
+            RememberResets(snapshot, creds.OrganizationId);
             // Se a API ainda devolve o horário antigo, não insiste a cada 30 s: o intervalo normal resolve.
             _resetRefreshPending = _state.Limits.Any(l => l.ResetPassed);
             _retryAfter = DateTimeOffset.MinValue;
@@ -184,6 +198,56 @@ public sealed class UsageService : IDisposable
         {
             _state.IsRefreshing = false;
         }
+    }
+
+    void RememberResets(UsageSnapshot snapshot, string? org)
+    {
+        _knownResets.Clear();
+        _knownResetsOrg = org;
+        foreach (var (kind, data) in snapshot.Limits)
+            if (data.ResetsAt is { } at) _knownResets[kind] = at;
+    }
+
+    /// <summary>Sem login válido do Claude Code: usa a leitura do Claude Desktop ou, se não houver uma recente, avisa.</summary>
+    void UseDesktop(string statusKey)
+    {
+        _withoutLogin = true;
+        if (DesktopUsage.TryRead() is not { IsRecent: true } usage)
+        {
+            _state.SetStatus(statusKey);
+            return;
+        }
+
+        // O que está na tela é mais novo (o login acabou de expirar): mantém até a próxima anotação.
+        if (_state.UpdatedAt is { } shown && shown > usage.At.LocalDateTime)
+        {
+            _state.SetStatus(null);
+            return;
+        }
+
+        bool sameOrg = _knownResetsOrg is not null && _knownResetsOrg == usage.OrganizationId;
+        _state.ApplyUsage(FromDesktop(usage, sameOrg ? _knownResets : null, DateTimeOffset.Now), usage.At.LocalDateTime);
+        _resetRefreshPending = false;
+    }
+
+    internal static UsageSnapshot FromDesktop(
+        DesktopUsage usage, IReadOnlyDictionary<LimitKind, DateTimeOffset>? knownResets, DateTimeOffset now)
+    {
+        var limits = new Dictionary<LimitKind, LimitData>();
+
+        void Add(LimitKind kind, double? percent)
+        {
+            if (percent is not { } p) return;
+            DateTimeOffset? reset = knownResets is not null && knownResets.TryGetValue(kind, out var at) ? at : null;
+            if (reset > now)
+                limits[kind] = new LimitData(p, reset);
+            else // A janela reiniciou depois da anotação: a porcentagem é da janela anterior.
+                limits[kind] = new LimitData(reset > usage.At ? 0 : p, null, ResetUnknown: true);
+        }
+
+        Add(LimitKind.FiveHour, usage.FiveHour);
+        Add(LimitKind.Weekly, usage.Weekly);
+        return new UsageSnapshot(limits, null);
     }
 
     /// <summary>
@@ -257,6 +321,6 @@ public sealed class UsageService : IDisposable
         _clock.Stop();
         _debounce.Stop();
         _state.Settings.PropertyChanged -= OnSettingsChanged;
-        _watcher?.Dispose();
+        foreach (var watcher in _watchers) watcher.Dispose();
     }
 }

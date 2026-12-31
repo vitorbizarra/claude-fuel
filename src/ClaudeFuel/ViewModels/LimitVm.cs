@@ -13,7 +13,7 @@ public sealed class LimitVm : ObservableObject
 {
     double _utilization;
     DateTimeOffset? _resetsAt;
-    bool _isAvailable, _showOnTaskbar, _showRemaining;
+    bool _isAvailable, _showOnTaskbar, _showRemaining, _resetUnknown;
 
     public LimitVm(LimitKind kind)
     {
@@ -64,7 +64,7 @@ public sealed class LimitVm : ObservableObject
     {
         get
         {
-            if (_resetsAt is not { } reset) return Loc.T("NotStarted");
+            if (_resetsAt is not { } reset) return Loc.T(_resetUnknown ? "ResetUnknown" : "NotStarted");
             var left = reset - DateTimeOffset.Now;
             if (left <= TimeSpan.Zero) return Loc.T("ResetSoon");
             return $"{Loc.F("ResetsIn", FormatDuration(left))} · {FormatMoment(reset.ToLocalTime())}";
@@ -122,6 +122,7 @@ public sealed class LimitVm : ObservableObject
         IsAvailable = data is not null;
         _utilization = Math.Clamp(data?.Utilization ?? 0, 0, 100);
         _resetsAt = data?.ResetsAt;
+        _resetUnknown = data?.ResetUnknown ?? false;
         RaiseAll();
     }
 
@@ -166,10 +167,11 @@ public sealed class LimitVm : ObservableObject
     }
 }
 
-/// <summary>Um limite lido da API: porcentagem usada e quando a janela reinicia.</summary>
-public sealed record LimitData(double Utilization, DateTimeOffset? ResetsAt);
+/// <summary>Um limite: porcentagem usada e quando a janela reinicia.</summary>
+/// <param name="ResetUnknown">A fonte não informa o horário (diferente de a janela não ter começado).</param>
+public sealed record LimitData(double Utilization, DateTimeOffset? ResetsAt, bool ResetUnknown = false);
 
-/// <summary>Resposta da API de uso, já interpretada.</summary>
+/// <summary>Uma leitura de uso (da API ou do Claude Desktop), já interpretada.</summary>
 public sealed record UsageSnapshot(
     IReadOnlyDictionary<LimitKind, LimitData> Limits,
     double? ExtraUsagePercent);

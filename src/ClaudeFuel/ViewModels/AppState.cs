@@ -36,9 +36,10 @@ public sealed class AppState : ObservableObject
     public bool IsRefreshing { get => _isRefreshing; set { if (Set(ref _isRefreshing, value)) RaiseDerived(); } }
 
     DateTime? _updatedAt;
+    bool _fromDesktop;
     /// <summary>Hora da última leitura bem-sucedida.</summary>
     public DateTime? UpdatedAt => _updatedAt;
-    public string UpdatedText => _updatedAt is { } t ? Loc.F("UpdatedAt", t.ToString("t", Loc.Instance.Culture)) : "";
+    public string UpdatedText => _updatedAt is { } t ? Loc.F(_fromDesktop ? "UpdatedAtDesktop" : "UpdatedAt", t.ToString("t", Loc.Instance.Culture)) : "";
 
     string _plan = "";
     /// <summary>Plano da conta (Pro, Max...), lido das credenciais do Claude Code.</summary>
@@ -70,7 +71,8 @@ public sealed class AppState : ObservableObject
         RaiseDerived();
     }
 
-    public void ApplyUsage(UsageSnapshot snapshot)
+    /// <param name="desktopTime">Quando o Claude Desktop fez a leitura; null se veio da API agora.</param>
+    public void ApplyUsage(UsageSnapshot snapshot, DateTime? desktopTime = null)
     {
         foreach (var limit in Limits)
             limit.Apply(snapshot.Limits.TryGetValue(limit.Kind, out var d) ? d : null);
@@ -80,7 +82,8 @@ public sealed class AppState : ObservableObject
         OnPropertyChanged(nameof(ExtraUsageValue));
         OnPropertyChanged(nameof(ExtraUsageText));
 
-        _updatedAt = DateTime.Now;
+        _updatedAt = desktopTime ?? DateTime.Now;
+        _fromDesktop = desktopTime is not null;
         OnPropertyChanged(nameof(UpdatedText));
         HasData = true;
         SetStatus(Limits.Any(l => l.IsAvailable) ? null : "StatusNoLimits");
